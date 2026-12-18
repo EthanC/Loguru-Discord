@@ -7,6 +7,7 @@ from pathlib import Path
 
 from clyde import Markdown, RequestPolicy, Timestamp, Webhook
 from clyde.components import Container, Seperator, SeperatorSpacing, TextDisplay
+from clyde.constants import MESSAGE_TEXT_MAX_SIZE
 from clyde.webhook import MessageFlags
 from msgspec import UNSET, UnsetType
 
@@ -90,7 +91,8 @@ class PayloadConfig:
             footer = Markdown.subtext(
                 f"{Timestamp.long_date_time(record.timestamp)} ({Timestamp.relative_time(record.timestamp)})"
             )
-            if len(heading) + len(body) + len(footer) <= 4000:
+            text = heading + body + footer
+            if len(text) <= 4000 and len(text.encode()) <= MESSAGE_TEXT_MAX_SIZE:
                 container = Container(
                     components=[
                         TextDisplay(content=heading),

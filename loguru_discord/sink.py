@@ -156,8 +156,9 @@ class DiscordSink(PayloadConfig, Handler):
 
         Plain output allows 2,000 characters including code-block fences.
         Rich output allows 4,000 characters across the body, level heading,
-        and timestamps, including Markdown formatting. Longer records become
-        attachments. Matching exception types are skipped before delivery.
+        and timestamps, including Markdown formatting, and at most 10,240 bytes
+        of UTF-8 text. Longer records become attachments. Matching exception
+        types are skipped before delivery.
 
         Args:
             record (LogRecord): Record formatted by Loguru for webhook delivery.

@@ -646,7 +646,8 @@ def test_async_format_boundaries(
             logger.opt(raw=True).info(text)
             await sink.complete()
             payload = async_deliveries[0]
-            if offset > 0:
+            # Rich emoji text exceeds the byte limit before the character limit.
+            if offset > 0 or (rich and character == "🚀"):
                 assert payload._attachments[0].content == text.encode()
             else:
                 assert not payload._attachments

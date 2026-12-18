@@ -215,7 +215,7 @@ Suppression applies only to this Discord sink. Other Loguru sinks still receive 
 
 Plain output falls back to a **`message.txt` attachment** when the body exceeds Discord's 2,000-character content limit, including Markdown code-block fences.
 
-Rich output uses the same fallback when the body, level heading, and timestamps exceed the 4,000-character Components V2 text limit, including Markdown formatting. The oversized record is sent as a plain webhook payload without Components V2 flags. Subsequent records that fit the limit keep their rich formatting.
+Rich output uses the same fallback when the body, level heading, and timestamps exceed the 4,000-character Components V2 text limit or 10,240 bytes of UTF-8 text, including Markdown formatting. Text made mostly of emoji or CJK characters reaches the byte limit first. The oversized record is sent as a plain webhook payload without Components V2 flags. Subsequent records that fit the limit keep their rich formatting.
 
 The attachment contains the complete formatted log record, including any traceback, encoded as UTF-8 without code-block fences. Messages are not truncated.
 

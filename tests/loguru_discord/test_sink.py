@@ -434,7 +434,7 @@ def test_emit_preserves_thread_id(
 
 @pytest.mark.parametrize("level", ["INFO", "CRITICAL"])
 @pytest.mark.parametrize("offset", [-1, 0, 1])
-@pytest.mark.parametrize("character", ["x", "é", "🚀"])
+@pytest.mark.parametrize("character", ["x", "é"])
 def test_rich_text_budget(
     level: str,
     offset: int,
@@ -478,6 +478,34 @@ def test_rich_text_budget(
         assert "with_components" not in payload._query_params
         assert len(payload._attachments) == 1
         assert payload._attachments[0].filename == "message.txt"
+        assert payload._attachments[0].content == message.encode()
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_rich_text_byte_budget(
+    offset: int,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "loguru_discord.sink.datetime", Mock(now=Mock(return_value=timestamp))
+    )
+    footer = f"-# {Timestamp.long_date_time(timestamp)} ({Timestamp.relative_time(timestamp)})"
+    budget = 10_240 - len("### INFO") - len(footer) - len("```\n\n```") + offset
+    message = "🚀" * (budget // 4) + "x" * (budget % 4)
+    add_sink(DiscordSink(webhook_url, rich=True))
+
+    logger.info(message)
+
+    payload = deliveries[0]
+    if offset <= 0:
+        assert isinstance(payload.components, list)
+        assert payload._attachments == []
+    else:
+        assert payload.components is UNSET
         assert payload._attachments[0].content == message.encode()
 
 
