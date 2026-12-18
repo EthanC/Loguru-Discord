@@ -30,7 +30,7 @@ logger.add(DiscordSink("https://discord.com/api/webhooks/00000000/XXXXXXXX"))
 logger.info("Application started")
 ```
 
-The default output is a plain message containing the formatted log record in a Markdown code block. Loguru's existing console sink stays active. Each record is sent synchronously; pass `enqueue=True` to `logger.add()` if you want Loguru to queue delivery in a background thread.
+The default output is a plain message containing the formatted log record in a Markdown code block, with the [level name highlighted](#level-highlighting). Loguru's existing console sink stays active. Each record is sent synchronously; pass `enqueue=True` to `logger.add()` if you want Loguru to queue delivery in a background thread.
 
 All webhook options are keyword arguments on [DiscordSink](sink.md) and [AsyncDiscordSink](async_sink.md).
 
@@ -61,6 +61,24 @@ async def main():
 The non-blocking delivery guarantee applies to `AsyncDiscordSink`. Other handlers on the same logger must also be configured for the application's latency requirements. Loguru's `enqueue=True` remains available for `DiscordSink`; its pipe-backed queue can block producers under backpressure, and its completion and removal wait for the queue worker.
 
 Both sinks have finite default connection/read timeouts, retry limits, and delivery budgets. See [transport limits](transport.md) for configuration and synchronous versus async timeout semantics.
+
+## Level highlighting
+
+Plain output highlights the record's level name with ANSI formatting inside an `ansi` code block. The styles follow Loguru's default console colors, and every highlighted name is bold:
+
+| Level | Style |
+| --- | --- |
+| CRITICAL | Red background |
+| ERROR | Red text |
+| WARNING | Yellow text |
+| SUCCESS | Green text |
+| INFO | Bold only |
+| DEBUG | Blue text |
+| TRACE | Cyan text |
+
+Only the first whole-word occurrence of the level name in the formatted record is highlighted, which is the level column of Loguru's default format. A record keeps an ordinary code block when its format omits `{level}`, or when it uses a custom level whose severity number is not one of the seven above.
+
+Rich output is not highlighted; its heading and accent color already show the level.
 
 ## Rich output
 
@@ -118,7 +136,7 @@ logger.warning("Disk space is low")
 | DEBUG | `debug_color` | `"5865F2"` |
 | TRACE | `trace_color` | `None` |
 
-Colors apply only when `rich=True`. Omitted options retain their defaults.
+Colors apply only when `rich=True`; they do not change plain [level highlighting](#level-highlighting). Omitted options retain their defaults.
 
 ## Avatars
 
@@ -213,11 +231,11 @@ Suppression applies only to this Discord sink. Other Loguru sinks still receive 
 
 ## Long messages
 
-Plain output falls back to a **`message.txt` attachment** when the body exceeds Discord's 2,000-character content limit, including Markdown code-block fences.
+Plain output falls back to a **`message.txt` attachment** when the body exceeds Discord's 2,000-character content limit, including Markdown code-block fences. Level highlighting adds a few characters; a record that fits only without them is sent in an ordinary code block.
 
 Rich output uses the same fallback when the body, level heading, and timestamps exceed the 4,000-character Components V2 text limit or 10,240 bytes of UTF-8 text, including Markdown formatting. Text made mostly of emoji or CJK characters reaches the byte limit first. The oversized record is sent as a plain webhook payload without Components V2 flags. Subsequent records that fit the limit keep their rich formatting.
 
-The attachment contains the complete formatted log record, including any traceback, encoded as UTF-8 without code-block fences. Messages are not truncated.
+The attachment contains the complete formatted log record, including any traceback, encoded as UTF-8 without code-block fences or ANSI codes. Messages are not truncated.
 
 ## Standard-library logging
 

@@ -18,8 +18,9 @@ class DiscordSink(PayloadConfig, Handler):
 
     Add an instance to Loguru with ``logger.add(sink)``. Records are sent
     synchronously as Markdown code blocks, or as Components V2 containers
-    when ``rich=True``. Use ``enqueue=True`` on ``logger.add()`` to queue
-    delivery in a background thread.
+    when ``rich=True``. Code blocks highlight the level name with ANSI
+    formatting. Use ``enqueue=True`` on ``logger.add()`` to queue delivery in
+    a background thread.
 
     Records exceeding Discord's text limits are sent as UTF-8 ``message.txt``
     attachments containing the complete formatted record, including any
@@ -73,8 +74,8 @@ class DiscordSink(PayloadConfig, Handler):
                 it unchanged. Default is UNSET.
 
             rich (bool): Use Discord Components V2 with a level heading,
-                accent color, and timestamps instead of a plain message.
-                Default is False.
+                accent color, and timestamps instead of a plain message
+                with an ANSI-highlighted level name. Default is False.
 
             critical_color (str | int | None): CRITICAL accent color when rich is True.
                 Hexadecimal string or integer; None disables the accent. Default is "000000".
@@ -154,7 +155,8 @@ class DiscordSink(PayloadConfig, Handler):
         """
         Deliver a formatted record to the Discord webhook.
 
-        Plain output allows 2,000 characters including code-block fences.
+        Plain output allows 2,000 characters including code-block fences,
+        and highlights the level name when the ANSI codes also fit.
         Rich output allows 4,000 characters across the body, level heading,
         and timestamps, including Markdown formatting, and at most 10,240 bytes
         of UTF-8 text. Longer records become attachments. Matching exception

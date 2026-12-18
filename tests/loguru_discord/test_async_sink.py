@@ -664,6 +664,34 @@ def test_async_format_boundaries(
     run(scenario())
 
 
+@pytest.mark.parametrize("rich", [False, True])
+def test_async_level_highlight(
+    rich: bool,
+    webhook_url: str,
+    async_deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+) -> None:
+    async def scenario() -> None:
+        async with AsyncDiscordSink(webhook_url, rich=rich) as sink:
+            add_sink(sink, format="{level} | {message}")
+            logger.warning("Disk space is low")
+            await sink.complete()
+            payload = async_deliveries[0]
+            if rich:
+                assert isinstance(payload.components, list)
+                container = payload.components[0]
+                assert isinstance(container, Container)
+                body = container.components[1]
+                assert isinstance(body, TextDisplay)
+                assert body.content == "```\nWARNING | Disk space is low\n\n```"
+            else:
+                assert payload.content == (
+                    "```ansi\n\u001b[1;33mWARNING\u001b[0m | Disk space is low\n\n```"
+                )
+
+    run(scenario())
+
+
 def test_thread_burst_has_one_notification_and_drops_newest(
     webhook_url: str,
     async_deliveries: list[Webhook],

@@ -1,15 +1,36 @@
 """Share configuration and payload construction between webhook sinks."""
 
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from clyde import Markdown, RequestPolicy, Timestamp, Webhook
+from clyde import (
+    AnsiBackgroundColors,
+    AnsiColors,
+    CodeBlockLanguages,
+    Markdown,
+    RequestPolicy,
+    Timestamp,
+    Webhook,
+)
 from clyde.components import Container, Seperator, SeperatorSpacing, TextDisplay
 from clyde.constants import MESSAGE_TEXT_MAX_SIZE
 from clyde.webhook import MessageFlags
 from msgspec import UNSET, UnsetType
+
+# Text and background colors by Loguru level number, mirroring Loguru's default
+# console colors. Every styled level name is also bold.
+_LEVEL_STYLES: dict[int, tuple[AnsiColors | None, AnsiBackgroundColors | None]] = {
+    50: (None, AnsiBackgroundColors.RED),
+    40: (AnsiColors.RED, None),
+    30: (AnsiColors.YELLOW, None),
+    25: (AnsiColors.GREEN, None),
+    20: (None, None),
+    10: (AnsiColors.BLUE, None),
+    5: (AnsiColors.CYAN, None),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,8 +103,32 @@ class PayloadConfig:
         """Check exception suppression before retaining a delivery record."""
         return bool(self.suppress and isinstance(exception, tuple(self.suppress)))
 
+    def _highlighted(self, record: DeliveryRecord) -> str:
+        """Fence the text as ANSI with the first whole-word level name styled.
+
+        Text without the level name, or at a level without a style, keeps the
+        plain fence.
+        """
+        style = _LEVEL_STYLES.get(record.level_no)
+        if style is None:
+            return Markdown.code_block(record.text)
+        color, background = style
+        text, count = re.subn(
+            rf"(?<!\w){re.escape(record.level_name)}(?!\w)",
+            lambda match: Markdown.ansi(
+                match[0], color=color, background=background, bold=True
+            ),
+            record.text,
+            count=1,
+        )
+        return Markdown.code_block(text, CodeBlockLanguages.ANSI if count else None)
+
     def _payload(self, record: DeliveryRecord) -> Webhook:
-        """Build an isolated payload, falling back to a UTF-8 text attachment."""
+        """Build an isolated payload, falling back to a UTF-8 text attachment.
+
+        Plain output highlights the level name; rich output and attachments
+        carry the text without ANSI codes.
+        """
         webhook = deepcopy(self.webhook)
         body = Markdown.code_block(record.text)
         if self.rich:
@@ -121,5 +166,8 @@ class PayloadConfig:
         elif len(body) > 2000:
             webhook.add_attachment("message.txt", record.text.encode())
         else:
-            webhook.set_content(body)
+            # Highlighting adds characters. A record that only fits without
+            # them keeps the plain fence instead of becoming an attachment.
+            highlighted = self._highlighted(record)
+            webhook.set_content(highlighted if len(highlighted) <= 2000 else body)
         return webhook

@@ -100,7 +100,8 @@ class AsyncDiscordSink(PayloadConfig):
             username: Per-message webhook display name.
             avatar_url: Per-message hosted avatar URL.
             avatar: Default avatar to modify asynchronously during startup.
-            rich: Send Components V2 output instead of plain code blocks.
+            rich: Send Components V2 output instead of plain code blocks
+                with an ANSI-highlighted level name.
             critical_color: CRITICAL accent color, or None for no accent.
             error_color: ERROR accent color, or None for no accent.
             warning_color: WARNING accent color, or None for no accent.

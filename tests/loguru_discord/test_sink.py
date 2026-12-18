@@ -16,6 +16,7 @@ from niquests import PreparedRequest, Response, Session
 
 from loguru_discord import DiscordSink
 from loguru_discord._delivery import delivery_active
+from loguru_discord._payload import DeliveryRecord, PayloadConfig
 
 TEST_MESSAGE = "An application log record"
 AVATAR_URL = "https://example.com/avatar.png"
@@ -192,6 +193,170 @@ def test_plain_text_budget(
         attachment = payload._attachments[0]
         assert attachment.filename == "message.txt"
         assert attachment.content == message.encode()
+
+
+@pytest.mark.parametrize(
+    ("level", "codes"),
+    [
+        ("CRITICAL", "1;41"),
+        ("ERROR", "1;31"),
+        ("WARNING", "1;33"),
+        ("SUCCESS", "1;32"),
+        ("INFO", "1"),
+        ("DEBUG", "1;34"),
+        ("TRACE", "1;36"),
+    ],
+)
+def test_plain_level_highlight(
+    level: str,
+    codes: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+) -> None:
+    add_sink(DiscordSink(webhook_url), level="TRACE", format="{level: <8} | {message}")
+
+    logger.log(level, TEST_MESSAGE)
+
+    assert len(deliveries) == 1
+    assert deliveries[0].content == (
+        f"```ansi\n\u001b[{codes}m{level}\u001b[0m{' ' * (8 - len(level))}"
+        f" | {TEST_MESSAGE}\n```"
+    )
+
+
+@pytest.mark.parametrize(
+    ("template", "message", "expected"),
+    [
+        (
+            "{level} | {message}",
+            "INFO repeats",
+            "```ansi\n\u001b[1mINFO\u001b[0m | INFO repeats\n```",
+        ),
+        (
+            "{message} | {level}",
+            "INFORMATION and MYINFO",
+            "```ansi\nINFORMATION and MYINFO | \u001b[1mINFO\u001b[0m\n```",
+        ),
+        ("{message}", "INFORMATION only", "```\nINFORMATION only\n```"),
+        ("{level.no} | {message}", TEST_MESSAGE, f"```\n20 | {TEST_MESSAGE}\n```"),
+    ],
+)
+def test_plain_level_highlight_matches_first_whole_word(
+    template: str,
+    message: str,
+    expected: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+) -> None:
+    add_sink(DiscordSink(webhook_url), format=template)
+
+    logger.info(message)
+
+    assert len(deliveries) == 1
+    assert deliveries[0].content == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "level_name", "level_no", "expected"),
+    [
+        # A custom level without a style keeps the plain fence.
+        ("NOTICE | Record", "NOTICE", 22, "```\nNOTICE | Record\n```"),
+        # A custom level sharing a styled number is matched by its own name.
+        (
+            "AUDIT | Record",
+            "AUDIT",
+            40,
+            "```ansi\n\u001b[1;31mAUDIT\u001b[0m | Record\n```",
+        ),
+        # Level names are matched literally, not as regular expressions.
+        (
+            "INFO IxFF | I.F+",
+            "I.F+",
+            20,
+            "```ansi\nINFO IxFF | \u001b[1mI.F+\u001b[0m\n```",
+        ),
+    ],
+)
+def test_plain_level_highlight_custom_levels(
+    text: str, level_name: str, level_no: int, expected: str, webhook_url: str
+) -> None:
+    record = DeliveryRecord(text, level_name, level_no, datetime.now())
+
+    assert PayloadConfig(webhook_url)._payload(record).content == expected
+
+
+def test_rich_level_is_not_highlighted(
+    webhook_url: str, deliveries: list[Webhook], add_sink: Callable[..., int]
+) -> None:
+    add_sink(DiscordSink(webhook_url, rich=True), format="{level} | {message}")
+
+    logger.error(TEST_MESSAGE)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    assert isinstance(payload.components, list)
+    container = payload.components[0]
+    assert isinstance(container, Container)
+    body = container.components[1]
+    assert isinstance(body, TextDisplay)
+    assert body.content == f"```\nERROR | {TEST_MESSAGE}\n```"
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+@pytest.mark.parametrize("character", ["x", "é", "🚀"])
+def test_plain_highlight_text_budget(
+    offset: int,
+    character: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+) -> None:
+    prefix = "\u001b[1;31mERROR\u001b[0m | "
+    message = character * (2000 - len("```ansi\n\n```") - len(prefix) + offset)
+    add_sink(DiscordSink(webhook_url), format="{level} | {message}")
+
+    logger.error(message)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    assert payload._attachments == []
+    if offset <= 0:
+        assert payload.content == f"```ansi\n{prefix}{message}\n```"
+        assert len(payload.content) == 2000 + offset
+    else:
+        # One character over the highlighted budget still fits a plain fence.
+        assert payload.content == f"```\nERROR | {message}\n```"
+        assert len(payload.content) < 2000
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+@pytest.mark.parametrize("character", ["x", "é", "🚀"])
+def test_plain_highlight_fallback_budget(
+    offset: int,
+    character: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+) -> None:
+    message = character * (2000 - len("```\n\n```") - len("ERROR | ") + offset)
+    add_sink(DiscordSink(webhook_url), format="{level} | {message}")
+
+    logger.error(message)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    if offset <= 0:
+        assert payload.content == f"```\nERROR | {message}\n```"
+        assert len(payload.content) == 2000 + offset
+        assert payload._attachments == []
+    else:
+        assert payload.content is UNSET
+        assert len(payload._attachments) == 1
+        attachment = payload._attachments[0]
+        assert attachment.filename == "message.txt"
+        assert attachment.content == f"ERROR | {message}".encode()
 
 
 @pytest.mark.parametrize("rich", [False, True])

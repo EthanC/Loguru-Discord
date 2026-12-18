@@ -58,7 +58,7 @@ Webhook delivery can itself produce standard-library log records (from the HTTP 
 
 ### Message limits
 
-Plain output allows 2,000 characters including the code-block fences. Rich output allows 4,000 characters and `clyde.constants.MESSAGE_TEXT_MAX_SIZE` UTF-8 bytes across heading, body, and footer. Anything larger is sent as a `message.txt` attachment containing the raw text without fences. Tests cover each boundary at -1, 0, and +1, with multi-byte characters.
+Plain output allows 2,000 characters including the code-block fences. It highlights the first whole-word level name through `Markdown.ansi` in an `ansi` code block; when the highlighted body exceeds 2,000 characters, the plain fence is used instead. Rich bodies and attachments never contain ANSI codes. Rich output allows 4,000 characters and `clyde.constants.MESSAGE_TEXT_MAX_SIZE` UTF-8 bytes across heading, body, and footer. Anything larger is sent as a `message.txt` attachment containing the raw text without fences. Tests cover each boundary at -1, 0, and +1, with multi-byte characters.
 
 ## Tests
 
