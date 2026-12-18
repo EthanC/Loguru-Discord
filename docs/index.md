@@ -99,7 +99,7 @@ except ZeroDivisionError:
     logger.exception("Calculation failed")
 ```
 
-![Discord log output with a level heading, colored container, and exception traceback](images/readme_example.png)
+![Discord log output with highlighted level names in plain code blocks, followed by a rich container with a level heading, accent color, and exception traceback](images/readme_example.png)
 
 `username` overrides the webhook's display name. When omitted, Discord uses the webhook's configured name.
 
