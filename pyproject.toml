@@ -1,6 +1,6 @@
 [project]
 name = "loguru-discord"
-version = "2.2.1"
+version = "2.2.2"
 description = "A lightweight sink for Loguru that forward logs to Discord via the Webhook API."
 readme = "README.md"
 authors = [
