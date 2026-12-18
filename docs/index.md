@@ -64,7 +64,7 @@ Both sinks have finite default connection/read timeouts, retry limits, and deliv
 
 ## Level highlighting
 
-Plain output highlights the record's level name with ANSI formatting inside an `ansi` code block. The styles follow Loguru's default console colors, and every highlighted name is bold:
+Plain and rich output highlight the record's level name with ANSI formatting inside an `ansi` code block. The styles follow Loguru's default console colors, and every highlighted name is bold:
 
 | Level | Style |
 | --- | --- |
@@ -77,8 +77,6 @@ Plain output highlights the record's level name with ANSI formatting inside an `
 | TRACE | Cyan text |
 
 Only the first whole-word occurrence of the level name in the formatted record is highlighted, which is the level column of Loguru's default format. A record keeps an ordinary code block when its format omits `{level}`, or when it uses a custom level whose severity number is not one of the seven above.
-
-Rich output is not highlighted; its heading and accent color already show the level.
 
 ## Rich output
 
@@ -136,7 +134,7 @@ logger.warning("Disk space is low")
 | DEBUG | `debug_color` | `"5865F2"` |
 | TRACE | `trace_color` | `None` |
 
-Colors apply only when `rich=True`; they do not change plain [level highlighting](#level-highlighting). Omitted options retain their defaults.
+Colors apply only when `rich=True` and do not change [level highlighting](#level-highlighting). Omitted options retain their defaults.
 
 ## Avatars
 
@@ -231,9 +229,11 @@ Suppression applies only to this Discord sink. Other Loguru sinks still receive 
 
 ## Long messages
 
-Plain output falls back to a **`message.txt` attachment** when the body exceeds Discord's 2,000-character content limit, including Markdown code-block fences. Level highlighting adds a few characters; a record that fits only without them is sent in an ordinary code block.
+Plain output falls back to a **`message.txt` attachment** when the body exceeds Discord's 2,000-character content limit, including Markdown code-block fences.
 
 Rich output uses the same fallback when the body, level heading, and timestamps exceed the 4,000-character Components V2 text limit or 10,240 bytes of UTF-8 text, including Markdown formatting. Text made mostly of emoji or CJK characters reaches the byte limit first. The oversized record is sent as a plain webhook payload without Components V2 flags. Subsequent records that fit the limit keep their rich formatting.
+
+Level highlighting adds a few characters. A record that fits its limit only without them is sent in an ordinary code block.
 
 The attachment contains the complete formatted log record, including any traceback, encoded as UTF-8 without code-block fences or ANSI codes. Messages are not truncated.
 

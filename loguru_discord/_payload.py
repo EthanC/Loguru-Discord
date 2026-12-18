@@ -123,51 +123,65 @@ class PayloadConfig:
         )
         return Markdown.code_block(text, CodeBlockLanguages.ANSI if count else None)
 
+    def _fits(self, text: str) -> bool:
+        """Check the text against the limits of the configured output."""
+        if self.rich:
+            return len(text) <= 4000 and len(text.encode()) <= MESSAGE_TEXT_MAX_SIZE
+        return len(text) <= 2000
+
     def _payload(self, record: DeliveryRecord) -> Webhook:
         """Build an isolated payload, falling back to a UTF-8 text attachment.
 
-        Plain output highlights the level name; rich output and attachments
-        carry the text without ANSI codes.
+        The code block highlights the level name. Attachments carry the text
+        without ANSI codes.
         """
         webhook = deepcopy(self.webhook)
-        body = Markdown.code_block(record.text)
+        heading = footer = ""
         if self.rich:
             heading = Markdown.header_3(record.level_name)
             footer = Markdown.subtext(
                 f"{Timestamp.long_date_time(record.timestamp)} ({Timestamp.relative_time(record.timestamp)})"
             )
-            text = heading + body + footer
-            if len(text) <= 4000 and len(text.encode()) <= MESSAGE_TEXT_MAX_SIZE:
-                container = Container(
-                    components=[
-                        TextDisplay(content=heading),
-                        TextDisplay(content=body),
-                        Seperator(divider=True, spacing=SeperatorSpacing.SMALL),
-                        TextDisplay(content=footer),
-                    ]
+        # Highlighting adds characters. A record that only fits without them
+        # keeps the plain fence instead of becoming an attachment.
+        body = next(
+            (
+                body
+                for body in (
+                    self._highlighted(record),
+                    Markdown.code_block(record.text),
                 )
-                color = {
-                    50: self.critical_color,
-                    40: self.error_color,
-                    30: self.warning_color,
-                    25: self.success_color,
-                    20: self.info_color,
-                    10: self.debug_color,
-                    5: self.trace_color,
-                }.get(record.level_no)
-                if color is not None:
-                    container.set_accent_color(color)
-                webhook.add_component(container)
-            else:
+                if self._fits(heading + body + footer)
+            ),
+            None,
+        )
+        if body is None:
+            if self.rich:
                 webhook.components = UNSET
                 webhook.set_flag(MessageFlags.IS_COMPONENTS_V2, None)
                 webhook._remove_query_param("with_components")
-                webhook.add_attachment("message.txt", record.text.encode())
-        elif len(body) > 2000:
             webhook.add_attachment("message.txt", record.text.encode())
+        elif self.rich:
+            container = Container(
+                components=[
+                    TextDisplay(content=heading),
+                    TextDisplay(content=body),
+                    Seperator(divider=True, spacing=SeperatorSpacing.SMALL),
+                    TextDisplay(content=footer),
+                ]
+            )
+            color = {
+                50: self.critical_color,
+                40: self.error_color,
+                30: self.warning_color,
+                25: self.success_color,
+                20: self.info_color,
+                10: self.debug_color,
+                5: self.trace_color,
+            }.get(record.level_no)
+            if color is not None:
+                container.set_accent_color(color)
+            webhook.add_component(container)
         else:
-            # Highlighting adds characters. A record that only fits without
-            # them keeps the plain fence instead of becoming an attachment.
-            highlighted = self._highlighted(record)
-            webhook.set_content(highlighted if len(highlighted) <= 2000 else body)
+            webhook.set_content(body)
         return webhook

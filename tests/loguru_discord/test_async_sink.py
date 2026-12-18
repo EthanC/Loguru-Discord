@@ -677,17 +677,17 @@ def test_async_level_highlight(
             logger.warning("Disk space is low")
             await sink.complete()
             payload = async_deliveries[0]
+            body = payload.content
             if rich:
                 assert isinstance(payload.components, list)
                 container = payload.components[0]
                 assert isinstance(container, Container)
-                body = container.components[1]
-                assert isinstance(body, TextDisplay)
-                assert body.content == "```\nWARNING | Disk space is low\n\n```"
-            else:
-                assert payload.content == (
-                    "```ansi\n\u001b[1;33mWARNING\u001b[0m | Disk space is low\n\n```"
-                )
+                text = container.components[1]
+                assert isinstance(text, TextDisplay)
+                body = text.content
+            assert body == (
+                "```ansi\n\u001b[1;33mWARNING\u001b[0m | Disk space is low\n\n```"
+            )
 
     run(scenario())
 

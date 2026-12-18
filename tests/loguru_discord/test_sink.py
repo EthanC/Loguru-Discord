@@ -287,7 +287,7 @@ def test_plain_level_highlight_custom_levels(
     assert PayloadConfig(webhook_url)._payload(record).content == expected
 
 
-def test_rich_level_is_not_highlighted(
+def test_rich_level_highlight(
     webhook_url: str, deliveries: list[Webhook], add_sink: Callable[..., int]
 ) -> None:
     add_sink(DiscordSink(webhook_url, rich=True), format="{level} | {message}")
@@ -299,9 +299,13 @@ def test_rich_level_is_not_highlighted(
     assert isinstance(payload.components, list)
     container = payload.components[0]
     assert isinstance(container, Container)
-    body = container.components[1]
+    heading, body = container.components[:2]
+    assert isinstance(heading, TextDisplay)
+    assert heading.content == "### ERROR"
     assert isinstance(body, TextDisplay)
-    assert body.content == f"```\nERROR | {TEST_MESSAGE}\n```"
+    assert body.content == (
+        f"```ansi\n\u001b[1;31mERROR\u001b[0m | {TEST_MESSAGE}\n```"
+    )
 
 
 @pytest.mark.parametrize("offset", [-1, 0, 1])
@@ -672,6 +676,130 @@ def test_rich_text_byte_budget(
     else:
         assert payload.components is UNSET
         assert payload._attachments[0].content == message.encode()
+
+
+def rich_text(payload: Webhook) -> list[str]:
+    assert isinstance(payload.components, list)
+    container = payload.components[0]
+    assert isinstance(container, Container)
+    return [
+        component.content
+        for component in container.components
+        if isinstance(component, TextDisplay)
+    ]
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+@pytest.mark.parametrize("character", ["x", "é"])
+def test_rich_highlight_text_budget(
+    offset: int,
+    character: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "loguru_discord.sink.datetime", Mock(now=Mock(return_value=timestamp))
+    )
+    heading = "### ERROR"
+    footer = f"-# {Timestamp.long_date_time(timestamp)} ({Timestamp.relative_time(timestamp)})"
+    prefix = "\u001b[1;31mERROR\u001b[0m | "
+    budget = 4000 - len(heading) - len(footer) - len("```ansi\n\n```") - len(prefix)
+    message = character * (budget + offset)
+    add_sink(DiscordSink(webhook_url, rich=True), format="{level} | {message}")
+
+    logger.error(message)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    assert payload._attachments == []
+    text = rich_text(payload)
+    if offset <= 0:
+        assert text == [heading, f"```ansi\n{prefix}{message}\n```", footer]
+        assert sum(map(len, text)) == 4000 + offset
+    else:
+        # One character over the highlighted budget still fits a plain fence.
+        assert text == [heading, f"```\nERROR | {message}\n```", footer]
+        assert sum(map(len, text)) < 4000
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_rich_highlight_byte_budget(
+    offset: int,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "loguru_discord.sink.datetime", Mock(now=Mock(return_value=timestamp))
+    )
+    heading = "### ERROR"
+    footer = f"-# {Timestamp.long_date_time(timestamp)} ({Timestamp.relative_time(timestamp)})"
+    prefix = "\u001b[1;31mERROR\u001b[0m | "
+    budget = (
+        10_240
+        - len(heading)
+        - len(footer)
+        - len("```ansi\n\n```")
+        - len(prefix)
+        + offset
+    )
+    message = "🚀" * (budget // 4) + "x" * (budget % 4)
+    add_sink(DiscordSink(webhook_url, rich=True), format="{level} | {message}")
+
+    logger.error(message)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    assert payload._attachments == []
+    text = rich_text(payload)
+    if offset <= 0:
+        assert text == [heading, f"```ansi\n{prefix}{message}\n```", footer]
+        assert sum(len(part.encode()) for part in text) == 10_240 + offset
+    else:
+        assert text == [heading, f"```\nERROR | {message}\n```", footer]
+        assert sum(len(part.encode()) for part in text) < 10_240
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+@pytest.mark.parametrize("character", ["x", "é"])
+def test_rich_highlight_fallback_budget(
+    offset: int,
+    character: str,
+    webhook_url: str,
+    deliveries: list[Webhook],
+    add_sink: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "loguru_discord.sink.datetime", Mock(now=Mock(return_value=timestamp))
+    )
+    heading = "### ERROR"
+    footer = f"-# {Timestamp.long_date_time(timestamp)} ({Timestamp.relative_time(timestamp)})"
+    budget = 4000 - len(heading) - len(footer) - len("```\n\n```") - len("ERROR | ")
+    message = character * (budget + offset)
+    add_sink(DiscordSink(webhook_url, rich=True), format="{level} | {message}")
+
+    logger.error(message)
+
+    assert len(deliveries) == 1
+    payload = deliveries[0]
+    if offset <= 0:
+        text = rich_text(payload)
+        assert text == [heading, f"```\nERROR | {message}\n```", footer]
+        assert sum(map(len, text)) == 4000 + offset
+        assert payload._attachments == []
+    else:
+        assert payload.components is UNSET
+        assert not payload.get_flag(MessageFlags.IS_COMPONENTS_V2)
+        assert len(payload._attachments) == 1
+        assert payload._attachments[0].filename == "message.txt"
+        assert payload._attachments[0].content == f"ERROR | {message}".encode()
 
 
 def test_rich_short_oversized_short_payloads(
